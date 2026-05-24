@@ -1,0 +1,420 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Users, roles, compliance
+// ---------------------------------------------------------------------------
+
+enum Role {
+  INVESTOR
+  SPONSOR
+  OPERATOR
+  COMPLIANCE
+  ADMIN
+  AUDITOR
+}
+
+enum KycStatus {
+  NOT_STARTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  passwordHash  String
+  role          Role     @default(INVESTOR)
+  kycStatus     KycStatus @default(NOT_STARTED)
+  kycProviderRef String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  wallets      Wallet[]
+  holdings     Holding[]
+  orders       InvestmentOrder[]
+  votes        GovernanceVote[]
+  allocations  DistributionAllocation[]
+  sponsor      Sponsor?
+  proposals    GovernanceProposal[] @relation("Proposer")
+}
+
+model Wallet {
+  id         String  @id @default(cuid())
+  userId     String
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address    String  @unique
+  label      String  @default("Settlement wallet")
+  isDefault  Boolean @default(false)
+  isVerified Boolean @default(true)
+  createdAt  DateTime @default(now())
+}
+
+model Sponsor {
+  id          String   @id @default(cuid())
+  name        String
+  legalEntity String?
+  userId      String?  @unique
+  user        User?    @relation(fields: [userId], references: [id])
+  properties  Property[]
+}
+
+// ---------------------------------------------------------------------------
+// Properties and offerings
+// ---------------------------------------------------------------------------
+
+enum PropertyStatus {
+  DRAFT
+  UNDER_REVIEW
+  OPEN
+  FULLY_FUNDED
+  OPERATING
+  PAUSED
+  EXITED
+}
+
+enum OfferingStatus {
+  DRAFT
+  UNDER_REVIEW
+  OPEN
+  FULLY_FUNDED
+  OPERATING
+  PAUSED
+  EXITED
+}
+
+model Property {
+  id            String        @id @default(cuid())
+  slug          String        @unique
+  name          String
+  description   String
+  location      String
+  propertyType  String
+  strategy      String?
+  heroImage     String?
+  status        PropertyStatus @default(DRAFT)
+  // Money is stored as integer "stroops" (1 unit = 10^7 stroops) — Stellar native precision.
+  targetRaiseStroops  String
+  raisedStroops       String    @default("0")
+  minInvestmentStroops String
+  unitPriceStroops    String
+  tokenSupply   Int
+  tokensIssued  Int       @default(0)
+  projectedYieldPct String?
+  occupancyPct  String?
+  holdPeriodYears String?
+  riskLabel     String?
+  liquidityNote String?
+
+  sponsorId String?
+  sponsor   Sponsor? @relation(fields: [sponsorId], references: [id])
+
+  offering              Offering?
+  holdings              Holding[]
+  orders                InvestmentOrder[]
+  distributionPeriods   DistributionPeriod[]
+  proposals             GovernanceProposal[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Offering {
+  id         String   @id @default(cuid())
+  propertyId String   @unique
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  status          OfferingStatus @default(DRAFT)
+  version         Int            @default(1)
+  subscriptionOpenAt  DateTime?
+  subscriptionCloseAt DateTime?
+  eligibleJurisdictions Json?
+  distributionFrequency String @default("QUARTERLY")
+  lockupMonths    Int      @default(0)
+  transferRestrictions String?
+  disclosuresJson Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Investment
+// ---------------------------------------------------------------------------
+
+enum InvestmentOrderStatus {
+  QUOTE
+  PENDING
+  SETTLED
+  FAILED
+  CANCELLED
+}
+
+model Holding {
+  id         String @id @default(cuid())
+  userId     String
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  units           Int
+  costBasisStroops String
+  status          String @default("ACTIVE")
+
+  allocations DistributionAllocation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, propertyId])
+}
+
+model InvestmentOrder {
+  id         String @id @default(cuid())
+  userId     String
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id])
+
+  units            Int
+  unitPriceStroops String
+  grossStroops     String
+  feesStroops      String @default("0")
+  netStroops       String
+  status           InvestmentOrderStatus @default(QUOTE)
+  quoteExpiresAt   DateTime?
+  txHash           String?
+  memo             String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Distributions
+// ---------------------------------------------------------------------------
+
+enum DistributionStatus {
+  DRAFT
+  APPROVED
+  FUNDED
+  PAID
+  FAILED
+}
+
+enum AllocationClaimStatus {
+  PENDING
+  CLAIMED
+  FAILED
+}
+
+model DistributionPeriod {
+  id         String @id @default(cuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  label         String
+  grossIncomeStroops String
+  expensesStroops     String
+  reservesStroops     String
+  netDistributableStroops String
+  status        DistributionStatus @default(DRAFT)
+  snapshotUnits Int    @default(0)
+  snapshotAt    DateTime?
+  fundedAt      DateTime?
+  txHash        String?
+
+  allocations DistributionAllocation[]
+
+  createdAt DateTime @default(now())
+}
+
+model DistributionAllocation {
+  id        String @id @default(cuid())
+  periodId  String
+  period    DistributionPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User @relation(fields: [userId], references: [id])
+  holdingId String?
+  holding   Holding? @relation(fields: [holdingId], references: [id])
+
+  eligibleUnits Int
+  grossShareStroops String
+  netShareStroops   String
+  claimStatus       AllocationClaimStatus @default(PENDING)
+  txHash            String?
+  claimedAt         DateTime?
+
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Governance
+// ---------------------------------------------------------------------------
+
+enum ProposalStatus {
+  ACTIVE
+  PASSED
+  QUEUED
+  EXECUTED
+  REJECTED
+  CANCELLED
+}
+
+enum VoteChoice {
+  FOR
+  AGAINST
+}
+
+model GovernanceProposal {
+  id          String @id @default(cuid())
+  propertyId  String
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  proposerId  String
+  proposer    User @relation("Proposer", fields: [proposerId], references: [id])
+
+  title       String
+  description String
+  status      ProposalStatus @default(ACTIVE)
+
+  votesForStroops     String @default("0")
+  votesAgainstStroops String @default("0")
+  quorumStroops       String
+  snapshotUnits       Int @default(0)
+  votingEndsAt        DateTime
+  timelockSeconds     Int @default(60)
+  timelockEndsAt      DateTime?
+  executedAt          DateTime?
+  txHash              String?
+
+  votes GovernanceVote[]
+
+  createdAt DateTime @default(now())
+}
+
+model GovernanceVote {
+  id         String @id @default(cuid())
+  proposalId String
+  proposal   GovernanceProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  choice     VoteChoice
+  powerStroops String
+
+  createdAt DateTime @default(now())
+
+  @@unique([proposalId, userId])
+}
+
+// ---------------------------------------------------------------------------
+// Mock Stellar ledger (swappable behind lib/chain ChainProvider)
+// ---------------------------------------------------------------------------
+
+enum AccountKind {
+  USER
+  PLATFORM
+  ESCROW
+  SPONSOR
+}
+
+enum TxType {
+  MINT
+  TRANSFER
+  CONTRACT_CALL
+  DISTRIBUTION
+}
+
+enum TxStatus {
+  SUBMITTED
+  CONFIRMED
+  FAILED
+}
+
+enum ContractKind {
+  PROPERTY_TOKEN
+  OFFERING
+  DIVIDEND_DISTRIBUTOR
+  GOVERNANCE
+}
+
+model StellarAccount {
+  id      String @id @default(cuid())
+  address String @unique
+  name    String?
+  kind    AccountKind @default(USER)
+  createdAt DateTime @default(now())
+
+  balances Balance[]
+}
+
+model StellarAsset {
+  code     String @id
+  issuer   String
+  name     String?
+  native   Boolean @default(false)
+
+  balances Balance[]
+}
+
+model Balance {
+  id        String @id @default(cuid())
+  accountId String
+  assetCode String
+  amountStroops String
+
+  account   StellarAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  asset     StellarAsset @relation(fields: [assetCode], references: [code], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+
+  @@unique([accountId, assetCode])
+}
+
+model StellarTransaction {
+  id        String @id @default(cuid())
+  hash      String @unique
+  type      TxType
+  method    String?
+  contractId String?
+  contractKind ContractKind?
+  fromId    String?
+  toId      String?
+  assetCode String?
+  amountStroops String?
+  memo      String?
+  status    TxStatus @default(CONFIRMED)
+  createdAt DateTime @default(now())
+}
+
+model ContractState {
+  id         String @id @default(cuid())
+  kind       ContractKind
+  address    String @unique
+  propertyId String?
+  state      Json
+
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+model AuditEvent {
+  id         String @id @default(cuid())
+  actorId    String?
+  actorEmail String?
+  action     String
+  targetType String?
+  targetId   String?
+  detail     Json?
+  createdAt  DateTime @default(now())
+}
