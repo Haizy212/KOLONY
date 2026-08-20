@@ -390,6 +390,7 @@ model StellarTransaction {
   amountStroops String?
   memo      String?
   status    TxStatus @default(CONFIRMED)
+  ledgerSeq Int?
   createdAt DateTime @default(now())
 }
 

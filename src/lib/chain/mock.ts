@@ -71,6 +71,15 @@ export class MockChainProvider implements ChainProvider {
     });
   }
 
+  /** Simulated Stellar ledger sequence — every transaction lands in the next ledger. */
+  private async nextLedgerSeq(): Promise<number> {
+    const last = await prisma.stellarTransaction.findFirst({
+      orderBy: { ledgerSeq: "desc" },
+      select: { ledgerSeq: true },
+    });
+    return (last?.ledgerSeq ?? 0) + 1;
+  }
+
   private async getBalanceRow(address: string, assetCode: string) {
     const account = await this.ensureAccount(address);
     return this.ensureBalance(account.id, assetCode);
@@ -97,6 +106,7 @@ export class MockChainProvider implements ChainProvider {
         assetCode: USDC_CODE,
         amountStroops: amountStroops.toString(),
         memo: memo ?? "Testnet USDC faucet",
+        ledgerSeq: await this.nextLedgerSeq(),
       },
     });
     return { hash, status: "CONFIRMED", summary: `Funded ${formatStroops(amountStroops)} USDC` };
@@ -121,6 +131,7 @@ export class MockChainProvider implements ChainProvider {
         assetCode,
         amountStroops: amountStroops.toString(),
         memo,
+        ledgerSeq: await this.nextLedgerSeq(),
       },
     });
     return { hash, status: "CONFIRMED", summary: `Minted ${assetCode}` };
@@ -171,6 +182,7 @@ export class MockChainProvider implements ChainProvider {
         assetCode,
         amountStroops: amountStroops.toString(),
         memo,
+        ledgerSeq: await this.nextLedgerSeq(),
       },
     });
     return { hash, status: "CONFIRMED", summary: `Transferred ${assetCode}` };
@@ -206,6 +218,7 @@ export class MockChainProvider implements ChainProvider {
         contractKind: kind as never,
         method,
         status: ok ? "CONFIRMED" : "FAILED",
+        ledgerSeq: await this.nextLedgerSeq(),
       },
     });
     return hash;

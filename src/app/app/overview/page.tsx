@@ -178,7 +178,10 @@ export default async function OverviewPage() {
                       <p className="truncate text-sm font-medium text-zinc-900">
                         {t.memo ?? t.type.replaceAll("_", " ")}
                       </p>
-                      <p className="font-mono text-xs text-zinc-400">{t.hash.slice(0, 24)}…</p>
+                      <p className="font-mono text-xs text-zinc-400">
+                        {t.ledgerSeq ? `#${t.ledgerSeq} · ` : ""}
+                        {t.hash.slice(0, 24)}…
+                      </p>
                     </div>
                     <div className="text-right">
                       {t.amountStroops ? (

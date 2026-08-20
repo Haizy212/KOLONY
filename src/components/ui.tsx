@@ -80,6 +80,7 @@ const statusStyles: Record<string, string> = {
   PASSED: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
   QUEUED: "bg-amber-50 text-amber-700 ring-amber-600/20",
   EXECUTED: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+  CONFIRMED: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
   PENDING: "bg-amber-50 text-amber-700 ring-amber-600/20",
   UNDER_REVIEW: "bg-amber-50 text-amber-700 ring-amber-600/20",
   IN_REVIEW: "bg-amber-50 text-amber-700 ring-amber-600/20",
